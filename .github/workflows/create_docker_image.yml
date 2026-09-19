@@ -4,62 +4,80 @@ on:
   workflow_dispatch:
   schedule:
     - cron:  '34 17 * * 6'   # * is a special character in YAML so you have to quote this string
-    # - cron:  '34 17 8-14,22-28 * 6'   # run every 2nd & 4th Saturday (by limiting Saturday to 2 date ranges)
+    # - cron:  '34 17 8-14,22-28 * 6'   # run every 2nd & 4th Saturday (by limiting Saturday to a date ranges)
 
 jobs:
-  build:
-
+  prep:
     runs-on: ubuntu-latest
 
+    outputs:
+      NXFILTER_VER: ${{ steps.version.outputs.NXFILTER_VER }}
+      BUILD_TIME: ${{ steps.date.outputs.BUILD_TIME }}
+      SKIP_BUILD: ${{ steps.check.outputs.SKIP_BUILD }}
+
     steps:
-    - name: Checkout
-      uses: actions/checkout@v7
+      - name: Get NxFilter version
+        id: version
+        run: |
+          ver=$(curl -s https://nxfilter.org/curver.php)
+          echo "NXFILTER_VER=$ver" >> $GITHUB_OUTPUT
 
-    - name: Run curl command
-      id: curl
-      run: |
-        verNum=$(curl -s https://nxfilter.org/curver.php)
-        echo "NXFILTER_VER_NUM=$verNum" >> $GITHUB_OUTPUT
-        # echo "::set-output name=output::$OUTPUT"
+      - name: Run date command
+        id: date
+        run: |
+          buildTime=$(date +%Y-%m-%d" "%X)
+          echo "BUILD_TIME=$buildTime" >> $GITHUB_OUTPUT
 
-    - name: Login to DockerHub
-      uses: docker/login-action@v4 
-      with:
-        username: ${{ secrets.DOCKERHUB_USERNAME }}
-        password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - name: Check if image with tag already exists on Docker Hub
+        id: check
+        run: |
+          HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" \
+            -u ${{ secrets.DOCKERHUB_USERNAME }}:${{ secrets.DOCKERHUB_TOKEN }} \
+            https://hub.docker.com/v2/repositories/${{ secrets.DOCKERHUB_USERNAME }}/nxfilter/tags/${{ steps.version.outputs.NXFILTER_VER }})
+          if [ "$HTTP_CODE" = "200" ]; then
+            echo "Image with tag '${{ steps.version.outputs.NXFILTER_VER }}' already exists, skipping build"
+            echo "SKIP_BUILD=true" >> $GITHUB_OUTPUT
+          else
+            echo "Image with tag '${{ steps.version.outputs.NXFILTER_VER }}' does not exist, will build"
+            echo "SKIP_BUILD=false" >> $GITHUB_OUTPUT
+          fi
 
-    - name: Check if image with tag exists
-      id: check
-      run: |
-        TAG_EXISTS=$(curl -s -f -u ${{ secrets.DOCKERHUB_USERNAME }}:${{ secrets.DOCKERHUB_TOKEN }} https://hub.docker.com/v2/repositories/${{ secrets.DOCKERHUB_USERNAME }}/nxfilter/tags/${{ steps.curl.outputs.NXFILTER_VER_NUM }} > /dev/null; echo $?)
-        if [ "$TAG_EXISTS" -eq 0 ]; then
-          echo "Image with tag '${{ steps.curl.outputs.NXFILTER_VER_NUM }}' already exists, exiting"
-          exit 0
-        fi
+      - name: Show workflow variables
+        run: |
+          echo "NxFilter Version: ${{ steps.version.outputs.NXFILTER_VER }}"
+          echo "Build Date: ${{ steps.date.outputs.BUILD_TIME }}"
+          echo "Skip Build: ${{ steps.check.outputs.SKIP_BUILD }}"
 
-    - name: Run date command
-      id: date
-      run: |
-        buildTime=$(date +%Y-%m-%d" "%X)
-        echo "BUILD_TIME=$buildTime" >> $GITHUB_OUTPUT
-        # echo "::set-output name=output::$DATE"
+  build:
+    runs-on: ubuntu-latest
+    needs: prep
+    if: needs.prep.outputs.SKIP_BUILD != 'true'
 
-    - name: Set up QEMU
-      uses: docker/setup-qemu-action@v4
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
 
-    - name: Set up Docker Buildx
-      uses: docker/setup-buildx-action@v4
+      - name: Login to DockerHub
+        uses: docker/login-action@v4
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-    - name: Build and push
-      id: docker_build
-      uses: docker/build-push-action@v7
-      with:
-        context: .
-        push: true
-        platforms: linux/amd64,linux/arm/v7,linux/arm64
-        tags: |
-          ${{ secrets.DOCKERHUB_USERNAME }}/nxfilter:${{ steps.curl.outputs.NXFILTER_VER_NUM }}
-          ${{ secrets.DOCKERHUB_USERNAME }}/nxfilter:latest
-        build-args: |
-          VER_NUM=${{ steps.curl.outputs.NXFILTER_VER_NUM }}
-          BUILD_TIME=${{ steps.date.outputs.BUILD_TIME }}
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Build and push
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          push: true
+          platforms: linux/amd64,linux/arm/v7,linux/arm64
+          tags: |
+            ${{ secrets.DOCKERHUB_USERNAME }}/nxfilter:${{ needs.prep.outputs.NXFILTER_VER }}
+            ${{ secrets.DOCKERHUB_USERNAME }}/nxfilter:latest
+          build-args: |
+            VER_NUM=${{ needs.prep.outputs.NXFILTER_VER }}
+            BUILD_TIME=${{ needs.prep.outputs.BUILD_TIME }}

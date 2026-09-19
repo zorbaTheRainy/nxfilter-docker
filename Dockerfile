@@ -3,10 +3,11 @@ FROM ${BASE_IMAGE}
 
 ARG VER_NUM=4.7.4.5
 ARG BUILD_DATE=$(date +%Y-%m-%d)
+ARG TZ
 
 LABEL maintainer="Rob Asher, forked by ZorbaTheRainy to provide tags"
 LABEL version=${VER_NUM}
-LABEL release-date=${BUILD_TIME}
+LABEL release-date=${BUILD_DATE}
 LABEL source="https://github.com/zorbaTheRainy/nxfilter-docker"
 
 ENV TZ=${TZ:-Etc/UTC}
