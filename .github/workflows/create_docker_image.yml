@@ -19,13 +19,17 @@ jobs:
       - name: Get NxFilter version
         id: version
         run: |
-          ver=$(curl -s https://nxfilter.org/curver.php)
+          ver=$(curl -fsS https://nxfilter.org/curver.php)
+          if [ -z "$ver" ] || ! echo "$ver" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "ERROR: curver.php returned invalid version: '$ver'"
+            exit 1
+          fi
           echo "NXFILTER_VER=$ver" >> $GITHUB_OUTPUT
 
       - name: Run date command
         id: date
         run: |
-          buildTime=$(date +%Y-%m-%d" "%X)
+          buildTime=$(date -u +%Y-%m-%d)
           echo "BUILD_TIME=$buildTime" >> $GITHUB_OUTPUT
 
       - name: Check if image with tag already exists on Docker Hub

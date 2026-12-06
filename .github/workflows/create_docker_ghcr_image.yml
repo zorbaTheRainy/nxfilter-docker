@@ -106,7 +106,7 @@ jobs:
           build-args: |
             BASE_IMAGE=${{ matrix.base_image }}
             VER_NUM=${{ needs.prep.outputs.NXF_VER }}
-            BUILD_DATE=${{ needs.prep.outputs.BUILD_TIME }}
+            BUILD_TIME=${{ needs.prep.outputs.BUILD_TIME }}
 
   merge_archs:
     runs-on: ubuntu-latest
