@@ -2,6 +2,8 @@ ARG BASE_IMAGE=ubuntu:24.04
 ARG VER_NUM=4.7.5.8
 ARG VENDOR_BASES="https://dn1.nxfilter.org https://pub.nxfilter.org https://nxfilter.org/pub"
 ARG TZ
+ARG TOMCAT_EMBED_VER=9.0.124
+ARG COMPRESS_VER=1.28.0
 ARG BUILD_TIME
 
 FROM ${BASE_IMAGE}
@@ -9,6 +11,8 @@ FROM ${BASE_IMAGE}
 ARG VER_NUM
 ARG VENDOR_BASES
 ARG TZ
+ARG TOMCAT_EMBED_VER
+ARG COMPRESS_VER
 ARG BUILD_TIME
 
 LABEL maintainer="Rob Asher, forked by ZorbaTheRainy to provide tags"
@@ -34,6 +38,23 @@ RUN apt -y update && apt -y upgrade \
   && apt -y install --no-install-recommends "./nxfilter-${VER_NUM}.deb" \
   && apt -y update \
   && DEBIAN_FRONTEND=noninteractive apt -y upgrade \
+  && echo "=== Replacing vendor JARs with Maven Central copies ===" \
+  && rep() { \
+       curl -fL -o "/tmp/$2" "$1" \
+       && echo "$3  /tmp/$2" | sha1sum -c - \
+       && found=$(find /nxfilter -name "$4" -type f) \
+       && { [ -n "$found" ] || { echo "FATAL: $4 not found under /nxfilter" >&2; return 1; }; } \
+       && for f in $found; do rm -f "$f"; cp "/tmp/$2" "$(dirname "$f")/$2"; done \
+       && rm -f "/tmp/$2"; \
+     } \
+  && rep "https://repo1.maven.org/maven2/org/apache/tomcat/embed/tomcat-embed-core/9.0.124/tomcat-embed-core-9.0.124.jar" \
+       "tomcat-embed-core-${TOMCAT_EMBED_VER}.jar" \
+       "47b717d337567b509ba2ea7cbd2df32e1544eb65" \
+       "tomcat-embed-core-*.jar" \
+  && rep "https://repo1.maven.org/maven2/org/apache/commons/commons-compress/1.28.0/commons-compress-1.28.0.jar" \
+       "commons-compress-${COMPRESS_VER}.jar" \
+       "e482f2c7a88dac3c497e96aa420b6a769f59c8d7" \
+       "commons-compress-*.jar" \
   && apt -y clean autoclean \
   && apt -y autoremove \
   && rm -rf "./nxfilter-${VER_NUM}.deb" \
