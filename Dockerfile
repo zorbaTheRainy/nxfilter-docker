@@ -13,6 +13,7 @@ ARG BUILD_TIME
 
 LABEL maintainer="Rob Asher, forked by ZorbaTheRainy to provide tags"
 LABEL source="https://github.com/zorbaTheRainy/nxfilter-docker"
+LABEL org.opencontainers.image.source="https://github.com/zorbaTheRainy/nxfilter-docker"
 LABEL version="${VER_NUM}"
 LABEL release-date="${BUILD_TIME}"
 

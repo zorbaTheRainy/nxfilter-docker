@@ -14,6 +14,7 @@ jobs:
       NXFILTER_VER: ${{ steps.version.outputs.NXFILTER_VER }}
       BUILD_TIME: ${{ steps.date.outputs.BUILD_TIME }}
       SKIP_BUILD: ${{ steps.check.outputs.SKIP_BUILD }}
+      GHCR_IMAGE: ${{ steps.ghcr.outputs.GHCR_IMAGE }}
 
     steps:
       - name: Get NxFilter version
@@ -31,6 +32,12 @@ jobs:
         run: |
           buildTime=$(date -u +%Y-%m-%d)
           echo "BUILD_TIME=$buildTime" >> $GITHUB_OUTPUT
+
+      - name: Set GHCR image name
+        id: ghcr
+        run: |
+          OWNER_LOWER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
+          echo "GHCR_IMAGE=ghcr.io/$OWNER_LOWER/nxfilter" >> $GITHUB_OUTPUT
 
       - name: Check if image with tag already exists on Docker Hub
         id: check
@@ -51,11 +58,15 @@ jobs:
           echo "NxFilter Version: ${{ steps.version.outputs.NXFILTER_VER }}"
           echo "Build Date: ${{ steps.date.outputs.BUILD_TIME }}"
           echo "Skip Build: ${{ steps.check.outputs.SKIP_BUILD }}"
+          echo "GHCR Image: ${{ steps.ghcr.outputs.GHCR_IMAGE }}"
 
   build:
     runs-on: ubuntu-latest
     needs: prep
     if: needs.prep.outputs.SKIP_BUILD != 'true'
+    permissions:
+      contents: read
+      packages: write
 
     steps:
       - name: Checkout
@@ -66,6 +77,13 @@ jobs:
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Login to GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v4
@@ -82,6 +100,8 @@ jobs:
           tags: |
             ${{ secrets.DOCKERHUB_USERNAME }}/nxfilter:${{ needs.prep.outputs.NXFILTER_VER }}
             ${{ secrets.DOCKERHUB_USERNAME }}/nxfilter:latest
+            ${{ needs.prep.outputs.GHCR_IMAGE }}:${{ needs.prep.outputs.NXFILTER_VER }}
+            ${{ needs.prep.outputs.GHCR_IMAGE }}:latest
           build-args: |
             VER_NUM=${{ needs.prep.outputs.NXFILTER_VER }}
             BUILD_TIME=${{ needs.prep.outputs.BUILD_TIME }}
